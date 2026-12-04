@@ -226,7 +226,7 @@ elif st.session_state.page == 3:
 
     loan_amt = car['predicted_price'] * (1 - dp_pct / 100)
     m_rate = rate / (12 * 100)
-        months = tenure * 12
+    months = tenure * 12
     emi = (loan_amt * m_rate * ((1 + m_rate) ** months)) / (((1 + m_rate) ** months) - 1)
 
     m1, m2, m3 = st.columns(3)
