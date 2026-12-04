@@ -1,13 +1,62 @@
+import os
 import streamlit as st
 import pandas as pd
 import pickle
 import plotly.express as px
 import plotly.graph_objects as go
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestRegressor, GradientBoostingRegressor
+from sklearn.tree import DecisionTreeRegressor
+from sklearn.linear_model import LinearRegression
+from sklearn.preprocessing import OneHotEncoder
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.metrics import r2_score, mean_absolute_error
 
 st.set_page_config(page_title="AI Car Valuator", page_icon="🚗", layout="wide")
 
 @st.cache_resource
 def load_artifacts():
+    if not os.path.exists('car_model.pkl'):
+        df = pd.read_csv('cleaned_cars.csv')
+        top_brands = sorted(df['Brand'].unique().tolist())
+        brand_model_map = {
+            b: sorted(df[df['Brand'] == b]['Model'].value_counts().nlargest(15).index.tolist())
+            for b in top_brands
+        }
+        X = df[['Brand', 'Model', 'Car_Age', 'Km_Driven', 'Fuel', 'Transmission', 'Owner']]
+        y = df['Price']
+        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+        preprocessor = ColumnTransformer(
+            transformers=[('cat', OneHotEncoder(handle_unknown='ignore'), ['Brand', 'Model', 'Fuel', 'Transmission', 'Owner'])],
+            remainder='passthrough'
+        )
+        models = {
+            'Linear Regression': LinearRegression(),
+            'Decision Tree': DecisionTreeRegressor(random_state=42),
+            'Gradient Boosting': GradientBoostingRegressor(random_state=42),
+            'Random Forest (Best)': RandomForestRegressor(n_estimators=50, random_state=42, n_jobs=-1)
+        }
+        metrics_list = []
+        best_pipeline = None
+        for name, reg in models.items():
+            pipe = Pipeline(steps=[('preprocessor', preprocessor), ('regressor', reg)])
+            pipe.fit(X_train, y_train)
+            preds = pipe.predict(X_test)
+            metrics_list.append({
+                'Algorithm': name,
+                'R2 Score (%)': round(r2_score(y_test, preds) * 100, 2),
+                'Avg Error (₹)': round(mean_absolute_error(y_test, preds), 0)
+            })
+            if name == 'Random Forest (Best)':
+                best_pipeline = pipe
+
+        artifacts = {'model': best_pipeline, 'brand_model_map': brand_model_map, 'metrics': pd.DataFrame(metrics_list)}
+        with open('car_model.pkl', 'wb') as f:
+            pickle.dump(artifacts, f)
+        return artifacts
+
     with open('car_model.pkl', 'rb') as f:
         return pickle.load(f)
 
@@ -18,7 +67,7 @@ brand_model_map = data['brand_model_map']
 st.title("🚗 Page 1: AI Car Valuation & XAI Breakdown")
 st.markdown("Select vehicle specifications in the sidebar to compute fair market value and feature impacts.")
 
-# Sidebar Vehicle Inputs (Saved in session_state so Page 2 & 3 can use them!)
+# Sidebar Vehicle Inputs
 st.sidebar.header("Vehicle Specifications")
 brand = st.sidebar.selectbox("Brand", list(brand_model_map.keys()))
 car_model = st.sidebar.selectbox("Model", brand_model_map[brand])
@@ -42,7 +91,6 @@ predicted_price = model.predict(input_df)[0]
 low_est = predicted_price * 0.92
 high_est = predicted_price * 1.08
 
-# Save to session_state for other pages
 st.session_state['car_details'] = {
     'brand': brand, 'model': car_model, 'year': year, 'km': km_driven,
     'fuel': fuel, 'transmission': transmission, 'owner': owner,
