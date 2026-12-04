@@ -226,3 +226,19 @@ elif st.session_state.page == 3:
 
     loan_amt = car['predicted_price'] * (1 - dp_pct / 100)
     m_rate = rate / (12 * 100)
+        months = tenure * 12
+    emi = (loan_amt * m_rate * ((1 + m_rate) ** months)) / (((1 + m_rate) ** months) - 1)
+
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Loan Principal", f"₹ {loan_amt:,.0f}")
+    m2.metric("Monthly EMI", f"₹ {emi:,.0f} / mo")
+    m3.metric("Total Interest", f"₹ {(emi * months) - loan_amt:,.0f}")
+
+    # ML Benchmarks & Market Comparables
+    st.markdown("---")
+    st.subheader("🧪 Academic Evaluation: 4 ML Algorithms Compared")
+    st.dataframe(metrics_df, use_container_width=True)
+
+    st.markdown("---")
+    st.button("⬅️ Previous Page: Price Breakdown & Forecast", on_click=prev_page, use_container_width=True)
+
