@@ -167,6 +167,75 @@ if st.session_state.page == 1:
 
     st.markdown("---")
     st.button("Next Page: Inspection PDI & True Ownership Cost ➡️", on_click=next_page, type="primary", use_container_width=True)
+    # ==============================================================================
+# SIDEBAR AI CAR BUYING ADVISOR CHATBOT (Works across all 4 pages!)
+# ==============================================================================
+st.sidebar.markdown("---")
+st.sidebar.subheader("🤖 AutoValue AI Assistant")
+
+if "messages" not in st.session_state:
+    st.session_state.messages = [
+        {"role": "assistant", "content": "Hi! Ask me anything about this car's fair price, negotiation offer, EMI, fuel savings, or future resale value!"}
+    ]
+
+# Display chat history in sidebar
+chat_container = st.sidebar.container(height=280)
+for msg in st.session_state.messages:
+    with chat_container.chat_message(msg["role"]):
+        st.markdown(msg["content"])
+
+# Chat Input
+if prompt := st.sidebar.chat_input("Ask about price, EMI, deal..."):
+    st.session_state.messages.append({"role": "user", "content": prompt})
+    with chat_container.chat_message("user"):
+        st.markdown(prompt)
+
+    # Smart Context-Aware Response Engine
+    car = st.session_state.get('car', {})
+    adj_p = st.session_state.get('adjusted_price', car.get('predicted_price', 0))
+    q = prompt.lower()
+
+    if not car:
+        reply = "Please select your car details on Page 1 first so I can analyze it for you!"
+    elif any(w in q for w in ["price", "value", "worth", "cost", "fair"]):
+        reply = (
+            f"Based on 10,000+ listings, the fair market value for this **{car['year']} {car['brand']} {car['model']}** "
+            f"is **₹{car['predicted_price']:,.0f}** (Negotiation range: ₹{car['low_est']:,.0f} – ₹{car['high_est']:,.0f}). "
+            f"After PDI inspection deductions, your adjusted fair offer is **₹{adj_p:,.0f}**."
+        )
+    elif any(w in q for w in ["deal", "overpriced", "seller", "asking", "negotiate", "offer"]):
+        diff = car['asking_price'] - adj_p
+        target = round(adj_p * 0.95, -3)
+        if diff > 0:
+            reply = f"⚠️ The seller's asking price (₹{car['asking_price']:,.0f}) is **₹{diff:,.0f} above** fair value. I recommend offering **₹{target:,.0f}**."
+        else:
+            reply = f"🔥 Great news! The asking price (₹{car['asking_price']:,.0f}) is **₹{abs(diff):,.0f} below** market average—it's a solid deal!"
+    elif any(w in q for w in ["future", "resale", "depreciation", "sell", "years"]):
+        temp = car['input_df'].copy()
+        temp['Car_Age'] = car['car_age'] + 3
+        temp['Km_Driven'] = car['km'] + 36000
+        val_3yr = model.predict(temp)[0]
+        reply = f"📉 After 3 years (+36,000 km), this {car['brand']} {car['model']} is projected to be worth around **₹{val_3yr:,.0f}**."
+    elif any(w in q for w in ["rc", "tax", "rto", "legal", "old", "15"]):
+        rem = max(0, 15 - car['car_age'])
+        reply = f"📋 This car is **{car['car_age']} years old** with **{rem} years** left before mandatory 15-year RC/FC renewal. Estimated RTO transfer fee: **₹{car['rto_fee']:,.0f}**."
+    elif any(w in q for w in ["emi", "loan", "bank", "finance"]):
+        loan = adj_p * 0.80
+        r = 10.5 / (12 * 100)
+        emi_est = (loan * r * ((1 + r) ** 48)) / (((1 + r) ** 48) - 1)
+        reply = f"🏦 With a 20% down payment (₹{adj_p*0.2:,.0f}), a 4-year loan at 10.5% gives an estimated EMI of **₹{emi_est:,.0f}/month**."
+    elif any(w in q for w in ["repair", "check", "pdi", "inspect", "maintenance"]):
+        reply = "🛠️ Before buying, check: **1)** Tyre tread depth, **2)** Battery age, **3)** Clutch & suspension noise, and **4)** Service records. Use Page 2 to deduct any defects!"
+    else:
+        reply = (
+            f"I'm analyzing your **{car['year']} {car['brand']} {car['model']}** (Fair Value: **₹{adj_p:,.0f}**). "
+            "Try asking me: *'Is this a good deal?'*, *'What is my EMI?'*, *'Future resale value?'*, or *'RC status?'*"
+        )
+
+    st.session_state.messages.append({"role": "assistant", "content": reply})
+    with chat_container.chat_message("assistant"):
+        st.markdown(reply)
+
 
 # ==============================================================================
 # PAGE 2: INTERACTIVE PDI INSPECTION & TRUE COST OF OWNERSHIP (TCO)
