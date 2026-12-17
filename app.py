@@ -13,11 +13,13 @@ from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
 from sklearn.metrics import r2_score, mean_absolute_error
 
-st.set_page_config(page_title="AI Car Valuator", page_icon="🚗", layout="wide")
+st.set_page_config(page_title="AutoValue XAI Suite", page_icon="🚗", layout="wide")
 
-# Initialize Page Navigation State (Page 1 -> Page 2 -> Page 3)
+# Initialize Navigation & Comparator State
 if 'page' not in st.session_state:
     st.session_state.page = 1
+if 'saved_cars' not in st.session_state:
+    st.session_state.saved_cars = []
 
 def next_page():
     st.session_state.page += 1
@@ -80,31 +82,31 @@ brand_model_map = data['brand_model_map']
 metrics_df = data['metrics']
 df_cars = load_data()
 
-# Top Progress Bar & Step Indicator
-st.title("🚗 AI Used Car Valuation & Decision-Support System")
-st.progress(st.session_state.page / 3)
-st.caption(f"**Step {st.session_state.page} of 3**")
+# Header & Progress Bar
+st.title("🚗 AutoValue XAI: Smart Used Car Decision-Support Suite")
+st.progress(st.session_state.page / 4)
+st.caption(f"**Step {st.session_state.page} of 4**")
 
 # ==============================================================================
-# PAGE 1: VEHICLE INPUTS & AI VALUATION
+# PAGE 1: SPECS, AI VALUATION, 15-YR RC ALERT & RTO TRANSFER FEE
 # ==============================================================================
 if st.session_state.page == 1:
-    st.header("Page 1: Enter Vehicle Details & Get AI Valuation")
+    st.header("Page 1: Vehicle Valuation, RTO Tax & RC Compliance")
 
     c1, c2 = st.columns(2)
     with c1:
         brand = st.selectbox("Select Car Brand", list(brand_model_map.keys()))
         car_model = st.selectbox("Select Car Model", brand_model_map[brand])
-        year = st.slider("Manufacturing Year", 2000, 2025, 2018)
+        year = st.slider("Manufacturing Year", 2000, 2025, 2019)
         km_driven = st.number_input("Kilometers Driven", min_value=500, max_value=500000, value=45000, step=1000)
 
     with c2:
         fuel = st.selectbox("Fuel Type", ['Petrol', 'Diesel', 'CNG', 'LPG', 'Electric'])
         transmission = st.radio("Transmission", ['Manual', 'Automatic'], horizontal=True)
         owner = st.selectbox("Ownership History", ['First', 'Second', 'Third', 'Fourth & Above'])
+        rto_type = st.selectbox("RTO Registration Type", ["Same State Transfer (e.g., TN to TN)", "Other State NOC & Re-Registration"])
         asking_price = st.number_input("Seller's Asking Price (₹)", min_value=0, value=550000, step=10000)
 
-    # Run Prediction
     car_age = 2026 - year
     input_df = pd.DataFrame([{
         'Brand': brand, 'Model': car_model, 'Car_Age': car_age,
@@ -114,20 +116,23 @@ if st.session_state.page == 1:
     low_est = predicted_price * 0.92
     high_est = predicted_price * 1.08
 
-    # Save selections for Page 2 & Page 3
+    # Feature 6: RTO Transfer & Road Tax Calculator
+    rto_fee = 2500 if "Same State" in rto_type else round(predicted_price * 0.08 + 5000)
+
     st.session_state['car'] = {
         'brand': brand, 'model': car_model, 'year': year, 'km': km_driven,
         'fuel': fuel, 'transmission': transmission, 'owner': owner,
         'asking_price': asking_price, 'predicted_price': predicted_price,
-        'low_est': low_est, 'high_est': high_est, 'car_age': car_age, 'input_df': input_df
+        'low_est': low_est, 'high_est': high_est, 'car_age': car_age,
+        'input_df': input_df, 'rto_fee': rto_fee, 'rto_type': rto_type
     }
 
     st.markdown("---")
     r1, r2 = st.columns(2)
     with r1:
-        st.subheader("💰 Estimated Market Value")
+        st.subheader("💰 AI Fair Market Valuation")
         st.metric(label=f"{year} {brand} {car_model}", value=f"₹ {predicted_price:,.0f}")
-        st.info(f"**Fair Negotiation Range:** ₹ {low_est:,.0f} — ₹ {high_est:,.0f}")
+        st.info(f"**Negotiation Range:** ₹ {low_est:,.0f} — ₹ {high_est:,.0f} | **Est. RTO Fee:** ₹ {rto_fee:,.0f}")
 
     with r2:
         st.subheader("⚖️ Deal Fairness Verdict")
@@ -135,22 +140,92 @@ if st.session_state.page == 1:
         if asking_price < low_est:
             st.success(f"🔥 **GREAT DEAL!** ₹{abs(diff):,.0f} below market value.")
         elif asking_price <= high_est:
-            st.warning(f"✅ **FAIR PRICE.** Within normal market range.")
+            st.warning("✅ **FAIR PRICE.** Within normal market range.")
         else:
             st.error(f"⚠️ **OVERPRICED!** ₹{diff:,.0f} above market value.")
 
+    # Feature 3: 15-Year RC Renewal, FC & Scrap Policy Alert
+    if car_age >= 15:
+        st.error(f"🚨 **15-Year RC / Fitness Certificate Alert:** This car is **{car_age} years old**. Mandatory RC renewal, Green Tax, and Fitness Certificate (~₹12,000–₹18,000) apply. Minimum Scrap Value Floor: ~₹35,000.")
+    elif car_age >= 12:
+        st.warning(f"⚠️ **Aging Vehicle Notice:** This car is **{car_age} years old**. Only **{15 - car_age} years** remain before mandatory 15-year RC renewal & Green Tax.")
+    else:
+        st.success(f"✅ **RC Validity Clear:** **{15 - car_age} years** of standard private registration validity remaining.")
+
+    # Feature 7 (Part A): Save to Side-by-Side Comparator
+    if st.button("➕ Shortlist This Car for Side-by-Side Comparison"):
+        car_summary = {
+            'Vehicle': f"{year} {brand} {car_model}",
+            'Fuel / Trans': f"{fuel} / {transmission}",
+            'Odometer': f"{km_driven:,} km",
+            'AI Fair Price (₹)': round(predicted_price),
+            'RTO Fee (₹)': rto_fee,
+            'Age (Yrs)': car_age
+        }
+        st.session_state.saved_cars.append(car_summary)
+        st.toast(f"Added {year} {brand} {car_model} to Comparator ({len(st.session_state.saved_cars)} saved)!")
+
     st.markdown("---")
-    st.button("Next Page: Explainable AI & Future Forecast ➡️", on_click=next_page, type="primary", use_container_width=True)
+    st.button("Next Page: Inspection PDI & True Ownership Cost ➡️", on_click=next_page, type="primary", use_container_width=True)
 
 # ==============================================================================
-# PAGE 2: EXPLAINABLE AI (XAI) & 5-YEAR DEPRECIATION
+# PAGE 2: INTERACTIVE PDI INSPECTION & TRUE COST OF OWNERSHIP (TCO)
 # ==============================================================================
 elif st.session_state.page == 2:
     car = st.session_state['car']
-    st.header(f"Page 2: Price Breakdown & 5-Year Forecast ({car['year']} {car['brand']} {car['model']})")
+    st.header(f"Page 2: Pre-Purchase Inspection (PDI) & True Cost ({car['year']} {car['brand']} {car['model']})")
+
+    col1, col2 = st.columns(2)
+
+    # Feature 4: Interactive Pre-Purchase Inspection (PDI) Price-Adjuster
+    with col1:
+        st.subheader("🛠️ Interactive PDI Defect Deductor")
+        st.caption("Tick any issues found during physical inspection to auto-adjust your offer:")
+        d1 = st.checkbox("Worn-out Tyres (Needs replacement) [-₹16,000]")
+        d2 = st.checkbox("Weak Battery / Electrical Issues [-₹5,500]")
+        d3 = st.checkbox("Minor Body Scratches / Denting [-₹8,000]")
+        d4 = st.checkbox("Clutch / Suspension Wear [-₹14,000]")
+        d5 = st.checkbox("Missing Service History / Insurance Expired [-₹10,000]")
+
+        deduction = (16000 if d1 else 0) + (5500 if d2 else 0) + (8000 if d3 else 0) + (14000 if d4 else 0) + (10000 if d5 else 0)
+        adjusted_price = max(35000, car['predicted_price'] - deduction)
+        st.session_state['adjusted_price'] = adjusted_price
+
+        st.metric("Adjusted Fair Offer After Inspection", f"₹ {adjusted_price:,.0f}", delta=f"-₹ {deduction:,.0f} repair deduction" if deduction > 0 else "No defects")
+
+    # Feature 1: True Cost of Ownership (TCO) & Milestone Maintenance Alerts
+    with col2:
+        st.subheader("🧾 True First-Year Cost of Ownership (TCO)")
+        est_insurance = round(car['predicted_price'] * 0.028)
+        routine_service = 7500 if car['fuel'] == 'Petrol' else 9500
+        true_first_year = adjusted_price + car['rto_fee'] + est_insurance + routine_service
+
+        st.write(f"• **Adjusted Car Price:** ₹ {adjusted_price:,.0f}")
+        st.write(f"• **RTO Transfer / Tax:** ₹ {car['rto_fee']:,.0f}")
+        st.write(f"• **Est. Annual Insurance:** ₹ {est_insurance:,.0f}")
+        st.write(f"• **Routine Annual Service:** ₹ {routine_service:,.0f}")
+        st.success(f"**Total On-Road First-Year Outflow: ₹ {true_first_year:,.0f}**")
+
+        # Odometer Milestone Alerts
+                if car['km'] >= 40000 and car['km'] % 40000 < 8000:
+            st.warning("🔔 **Milestone Alert:** Near 40k/80k km mark — check tyre tread & brake pads!")
+        if car['km'] >= 65000:
+            st.warning("🔔 **Milestone Alert:** Above 65,000 km — inspect clutch plate & timing belt condition.")
+
+    st.markdown("---")
+    nav1, nav2 = st.columns(2)
+    nav1.button("⬅️ Previous Page: Basic Valuation", on_click=prev_page, use_container_width=True)
+    nav2.button("Next Page: XAI Breakdown & Sweet-Spot Curve ➡️", on_click=next_page, type="primary", use_container_width=True)
+
+# ==============================================================================
+# PAGE 3: EXPLAINABLE AI (XAI), DEPRECIATION & "SWEET SPOT" FINDER
+# ==============================================================================
+elif st.session_state.page == 3:
+    car = st.session_state['car']
+    st.header("Page 3: Explainable AI (XAI) & Depreciation Analytics")
 
     # XAI Waterfall Chart
-    st.subheader("🔍 Explainable AI (XAI): Why This Price?")
+    st.subheader("🔍 Explainable AI: How Each Feature Impacts Price")
     input_df = car['input_df']
     base_df = input_df.copy()
     base_df['Car_Age'] = 8
@@ -176,69 +251,114 @@ elif st.session_state.page == 2:
         text=[f"₹{base_price/100000:.2f}L", f"{age_impact:+,.0f}", f"{km_impact:+,.0f}", f"{owner_impact:+,.0f}", f"₹{car['predicted_price']/100000:.2f}L"],
         y=[base_price, age_impact, km_impact, owner_impact, car['predicted_price']],
     ))
-    fig_waterfall.update_layout(title="Step-by-Step Feature Impact on Valuation (₹)", showlegend=False)
+    fig_waterfall.update_layout(title="Step-by-Step Feature Contribution (₹)", showlegend=False)
     st.plotly_chart(fig_waterfall, use_container_width=True)
 
-    # 5-Year Depreciation Chart
-    st.subheader("📉 5-Year Resale Depreciation Forecast")
-    future_years = list(range(2026, 2032))
-    future_prices = []
-    for i in range(len(future_years)):
-        temp_df = input_df.copy()
-        temp_df['Car_Age'] = car['car_age'] + i
-        temp_df['Km_Driven'] = car['km'] + (i * 12000)
-        future_prices.append(model.predict(temp_df)[0])
+    c1, c2 = st.columns(2)
+    # 5-Year Depreciation Forecast
+    with c1:
+        st.subheader("📉 5-Year Future Resale Forecast")
+        future_years = list(range(2026, 2032))
+        future_prices = []
+        for i in range(len(future_years)):
+            temp_df = input_df.copy()
+            temp_df['Car_Age'] = car['car_age'] + i
+            temp_df['Km_Driven'] = car['km'] + (i * 12000)
+            future_prices.append(model.predict(temp_df)[0])
 
-    chart_df = pd.DataFrame({'Year': future_years, 'Projected Value (₹)': future_prices})
-    fig_line = px.line(chart_df, x='Year', y='Projected Value (₹)', markers=True,
-                       title="Projected Value Over Next 5 Years (assuming 12,000 km/yr)")
-    st.plotly_chart(fig_line, use_container_width=True)
+        chart_df = pd.DataFrame({'Year': future_years, 'Projected Value (₹)': future_prices})
+        fig_line = px.line(chart_df, x='Year', y='Projected Value (₹)', markers=True, title="Resale Value Drop (12,000 km/yr)")
+        st.plotly_chart(fig_line, use_container_width=True)
+
+    # Feature 5: "Sweet Spot" Best-Year-to-Buy Finder
+    with c2:
+        st.subheader("🎯 'Sweet Spot' Best-Year-to-Buy Curve")
+        ages = list(range(1, 11))
+        sweet_prices = []
+        for a in ages:
+            t_df = input_df.copy()
+            t_df['Car_Age'] = a
+            t_df['Km_Driven'] = a * 12000
+            sweet_prices.append(model.predict(t_df)[0])
+
+        sweet_df = pd.DataFrame({'Manufacturing Year': [2026 - a for a in ages], 'Market Price (₹)': sweet_prices})
+        fig_sweet = px.bar(sweet_df, x='Manufacturing Year', y='Market Price (₹)', title="Price Across Model Years (3–5 Yrs Old = Best Value)")
+        st.plotly_chart(fig_sweet, use_container_width=True)
 
     st.markdown("---")
     nav1, nav2 = st.columns(2)
-    nav1.button("⬅️ Previous Page: Vehicle Details", on_click=prev_page, use_container_width=True)
-    nav2.button("Next Page: Negotiation, EMI & ML Accuracy ➡️", on_click=next_page, type="primary", use_container_width=True)
+    nav1.button("⬅️ Previous Page: Inspection & TCO", on_click=prev_page, use_container_width=True)
+    nav2.button("Next Page: Fuel Break-Even, Comparator & EMI ➡️", on_click=next_page, type="primary", use_container_width=True)
 
 # ==============================================================================
-# PAGE 3: NEGOTIATION SCRIPT, EMI PLANNER & ML BENCHMARKS
+# PAGE 4: FUEL BREAK-EVEN, CAR COMPARATOR, NEGOTIATION & ML BENCHMARKS
 # ==============================================================================
-elif st.session_state.page == 3:
+elif st.session_state.page == 4:
     car = st.session_state['car']
-    st.header("Page 3: Buyer Assistant, Loan EMI & Model Evaluation")
+    adj_price = st.session_state.get('adjusted_price', car['predicted_price'])
+    st.header("Page 4: Financial Simulators, Car Comparator & ML Evaluation")
 
-    # Negotiation Script
-    st.subheader("🤝 AI Smart Negotiation Message")
-    target_offer = round(car['low_est'], -3)
-    script = (
-        f"Hi! I'm interested in your {car['year']} {car['brand']} {car['model']} ({car['fuel']}, {car['transmission']}). "
-        f"With {car['km']:,} km and {car['owner']}-owner history, market valuations sit around ₹{car['predicted_price']:,.0f}. "
-        f"Would you consider closing at ₹{target_offer:,.0f} for an immediate deal?"
-    )
-    st.text_area("Copy & Send to Seller:", value=script, height=100)
+    # Feature 2: Petrol vs. Diesel / CNG Fuel Break-Even Simulator
+    st.subheader("⛽ Petrol vs. Diesel / CNG Fuel Break-Even Simulator")
+    f1, f2, f3 = st.columns(3)
+    daily_km = f1.slider("Your Daily Commute (km/day)", 10, 150, 40)
+    petrol_rate = f2.number_input("Petrol Price (₹/L)", value=101.0)
+    diesel_rate = f3.number_input("Diesel Price (₹/L)", value=93.0)
 
-    # Loan & EMI Calculator
+    monthly_km = daily_km * 30
+    petrol_monthly_cost = (monthly_km / 16.0) * petrol_rate  # Avg 16 kmpl
+    diesel_monthly_cost = (monthly_km / 21.0) * diesel_rate  # Avg 21 kmpl
+    monthly_savings = petrol_monthly_cost - diesel_monthly_cost
+    upfront_premium = 85000  # Typical used diesel premium
+    breakeven_months = round(upfront_premium / monthly_savings) if monthly_savings > 0 else 999
+
+    b1, b2, b3 = st.columns(3)
+    b1.metric("Est. Petrol Fuel / Month", f"₹ {petrol_monthly_cost:,.0f}")
+    b2.metric("Est. Diesel Fuel / Month", f"₹ {diesel_monthly_cost:,.0f}")
+    b3.metric("Diesel Break-Even Time", f"{breakeven_months} Months" if breakeven_months < 120 else "Stick to Petrol")
+
+    # Feature 7 (Part B): Side-by-Side Shortlisted Car Comparator
     st.markdown("---")
-    st.subheader("🏦 Used Car Loan & EMI Calculator")
-    c1, c2, c3 = st.columns(3)
-    dp_pct = c1.slider("Down Payment (%)", 10, 80, 20)
-    rate = c2.slider("Interest Rate (% p.a.)", 7.0, 16.0, 10.5, step=0.5)
-    tenure = c3.slider("Tenure (Years)", 1, 7, 4)
+    st.subheader("🚘 Side-by-Side Shortlisted Car Comparator")
+    if len(st.session_state.saved_cars) > 0:
+        comp_df = pd.DataFrame(st.session_state.saved_cars)
+        st.dataframe(comp_df, use_container_width=True)
+        if st.button("🗑️ Clear Shortlist"):
+            st.session_state.saved_cars = []
+            st.rerun()
+    else:
+        st.info("Tip: Go to Page 1 and click **'➕ Shortlist This Car'** on 2 or 3 cars to compare them side-by-side here!")
 
-    loan_amt = car['predicted_price'] * (1 - dp_pct / 100)
-    m_rate = rate / (12 * 100)
-    months = tenure * 12
-    emi = (loan_amt * m_rate * ((1 + m_rate) ** months)) / (((1 + m_rate) ** months) - 1)
+    # Negotiation Script & EMI Calculator
+    st.markdown("---")
+    c_left, c_right = st.columns(2)
+    with c_left:
+        st.subheader("🤝 AI Seller Negotiation Script")
+        target_offer = round(adj_price * 0.95, -3)
+        script = (
+            f"Hi! I'm interested in your {car['year']} {car['brand']} {car['model']} ({car['fuel']}, {car['transmission']}). "
+            f"Considering the {car['km']:,} km odometer, {car['owner']}-owner status, and inspection findings, "
+            f"fair market valuation is ₹{adj_price:,.0f}. Can we close the deal at ₹{target_offer:,.0f}?"
+        )
+        st.text_area("Copy Message:", value=script, height=110)
 
-    m1, m2, m3 = st.columns(3)
-    m1.metric("Loan Principal", f"₹ {loan_amt:,.0f}")
-    m2.metric("Monthly EMI", f"₹ {emi:,.0f} / mo")
-    m3.metric("Total Interest", f"₹ {(emi * months) - loan_amt:,.0f}")
+    with c_right:
+        st.subheader("🏦 Quick EMI Calculator")
+        dp_pct = st.slider("Down Payment (%)", 10, 80, 20)
+        rate = st.slider("Interest Rate (% p.a.)", 7.0, 16.0, 10.5, step=0.5)
+        tenure = st.slider("Tenure (Years)", 1, 7, 4)
 
-    # ML Benchmarks & Market Comparables
+        loan_amt = adj_price * (1 - dp_pct / 100)
+        m_rate = rate / (12 * 100)
+        months = tenure * 12
+        emi = (loan_amt * m_rate * ((1 + m_rate) ** months)) / (((1 + m_rate) ** months) - 1)
+        st.metric("Monthly EMI", f"₹ {emi:,.0f} / mo", delta=f"Loan Principal: ₹ {loan_amt:,.0f}")
+
+    # ML Benchmarks
     st.markdown("---")
     st.subheader("🧪 Academic Evaluation: 4 ML Algorithms Compared")
     st.dataframe(metrics_df, use_container_width=True)
 
     st.markdown("---")
-    st.button("⬅️ Previous Page: Price Breakdown & Forecast", on_click=prev_page, use_container_width=True)
+    st.button("⬅️ Previous Page: XAI Breakdown & Sweet-Spot Curve", on_click=prev_page, use_container_width=True)
 
