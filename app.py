@@ -207,7 +207,7 @@ elif st.session_state.page == 2:
         st.success(f"**Total On-Road First-Year Outflow: ₹ {true_first_year:,.0f}**")
 
         # Odometer Milestone Alerts
-                if car['km'] >= 40000 and car['km'] % 40000 < 8000:
+        if car['km'] >= 40000 and car['km'] % 40000 < 8000:
             st.warning("🔔 **Milestone Alert:** Near 40k/80k km mark — check tyre tread & brake pads!")
         if car['km'] >= 65000:
             st.warning("🔔 **Milestone Alert:** Above 65,000 km — inspect clutch plate & timing belt condition.")
